@@ -1,0 +1,62 @@
+name: Firefox release
+
+# Собирает неподписанный .xpi скриптом _pack.py и публикует его как ассет
+# GitHub-релиза. Пакет не подписан и не содержит update_url, поэтому шага
+# подписи на AMO нет: Firefox устанавливает .xpi напрямую (self-hosted).
+#
+# Запуск: push тега вида v* или workflow_dispatch с именем существующего тега.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to build and publish, e.g. v1.1.1'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build the xpi
+        run: python _pack.py
+
+      - name: Read metadata
+        id: meta
+        run: |
+          VERSION=$(python -c "import json;print(json.load(open('manifest.json'))['version'])")
+          TAG='${{ github.event.inputs.tag || github.ref_name }}'
+          if [ "v$VERSION" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match the manifest version $VERSION"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "asset=rusmirouter-$VERSION.xpi" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "${{ steps.meta.outputs.tag }}" >/dev/null 2>&1; then
+            gh release upload "${{ steps.meta.outputs.tag }}" \
+              "dist/${{ steps.meta.outputs.asset }}" --clobber
+          else
+            gh release create "${{ steps.meta.outputs.tag }}" \
+              "dist/${{ steps.meta.outputs.asset }}" \
+              --title "rusmirouter ${{ steps.meta.outputs.version }}" \
+              --notes "Офлайн-перевод веб-панели роутеров Xiaomi/Redmi на русский. .xpi не подписан: установка через about:addons (Install Add-on From File…), в обычном Firefox нужна подпись AMO либо xpinstall.signatures.required=false."
+          fi
