@@ -50,8 +50,13 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "asset=rusmirouter-$VERSION.xpi" >> "$GITHUB_OUTPUT"
 
-      - name: Write the update manifest
+      - name: Commit updates.json to master
         run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin master
+          rm -f updates.json
+          git checkout -B release-master origin/master
           python - <<'EOF'
           import json, os
           tag = os.environ["TAG"]
@@ -68,18 +73,6 @@ jobs:
               json.dump(manifest, f, ensure_ascii=False, indent=2)
               f.write("\n")
           EOF
-        env:
-          TAG: ${{ steps.meta.outputs.tag }}
-          VERSION: ${{ steps.meta.outputs.version }}
-          ADDON_ID: ${{ steps.meta.outputs.id }}
-          REPO: ${{ github.repository }}
-
-      - name: Commit updates.json to master
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin master
-          git checkout -B release-master origin/master
           git add updates.json
           if ! git diff --cached --quiet; then
             git commit -m "updates.json for ${TAG}"
@@ -87,6 +80,9 @@ jobs:
           fi
         env:
           TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          ADDON_ID: ${{ steps.meta.outputs.id }}
+          REPO: ${{ github.repository }}
 
       - name: Publish the GitHub release
         env:
