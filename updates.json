@@ -1,0 +1,13 @@
+{
+  "addons": {
+    "rusmirouter@yar3333": {
+      "updates": [
+        {
+          "version": "1.1.1",
+          "update_link": "https://github.com/yar3333/rusmirouter/releases/download/v1.1.1/rusmirouter-1.1.1.xpi",
+          "update_info_url": "https://github.com/yar3333/rusmirouter/releases/tag/v1.1.1"
+        }
+      ]
+    }
+  }
+}

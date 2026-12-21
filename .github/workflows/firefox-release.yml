@@ -1,8 +1,9 @@
 name: Firefox release
 
-# Собирает неподписанный .xpi скриптом _pack.py и публикует его как ассет
-# GitHub-релиза. Пакет не подписан и не содержит update_url, поэтому шага
-# подписи на AMO нет: Firefox устанавливает .xpi напрямую (self-hosted).
+# Собирает неподписанный .xpi скриптом _pack.py, публикует его как ассет
+# GitHub-релиза и обновляет updates.json в ветке master — по стабильному
+# URL https://raw.githubusercontent.com/<owner>/<repo>/master/updates.json
+# Firefox находит новые версии и обновляется сам (browser_specific_settings.gecko.update_url).
 #
 # Запуск: push тега вида v* или workflow_dispatch с именем существующего тега.
 
@@ -38,14 +39,54 @@ jobs:
         id: meta
         run: |
           VERSION=$(python -c "import json;print(json.load(open('manifest.json'))['version'])")
+          ID=$(python -c "import json;print(json.load(open('manifest.json'))['browser_specific_settings']['gecko']['id'])")
           TAG='${{ github.event.inputs.tag || github.ref_name }}'
           if [ "v$VERSION" != "$TAG" ]; then
             echo "::error::Tag $TAG does not match the manifest version $VERSION"
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "asset=rusmirouter-$VERSION.xpi" >> "$GITHUB_OUTPUT"
+
+      - name: Write the update manifest
+        run: |
+          python - <<'EOF'
+          import json, os
+          tag = os.environ["TAG"]
+          version = os.environ["VERSION"]
+          addon_id = os.environ["ADDON_ID"]
+          repo = os.environ["REPO"]
+          url = f"https://github.com/{repo}/releases/download/{tag}/rusmirouter-{version}.xpi"
+          manifest = {"addons": {addon_id: {"updates": [{
+              "version": version,
+              "update_link": url,
+              "update_info_url": f"https://github.com/{repo}/releases/tag/{tag}",
+          }]}}}
+          with open("updates.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          EOF
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          ADDON_ID: ${{ steps.meta.outputs.id }}
+          REPO: ${{ github.repository }}
+
+      - name: Commit updates.json to master
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin master
+          git checkout -B release-master origin/master
+          git add updates.json
+          if ! git diff --cached --quiet; then
+            git commit -m "updates.json for ${TAG}"
+            git push origin HEAD:master
+          fi
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
 
       - name: Publish the GitHub release
         env:

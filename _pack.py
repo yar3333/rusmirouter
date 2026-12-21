@@ -13,7 +13,7 @@ SRC = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(SRC, "build")
 DIST = os.path.join(SRC, "dist")
 EXCLUDE_TOP_DIRS = {"META-INF", "build", "dist", ".git", ".github"}
-EXCLUDE_FILES = {"_pack.py", "README.md", ".gitignore", "chinese.txt", "AGENTS.md"}
+EXCLUDE_FILES = {"_pack.py", "README.md", ".gitignore", "chinese.txt", "AGENTS.md", "updates.json"}
 
 mPath = os.path.join(SRC, "manifest.json")
 with open(mPath, encoding="utf-8") as f:

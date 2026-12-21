@@ -28,6 +28,7 @@
     "gecko": {
       "id": "rusmirouter@yar3333",
       "strict_min_version": "109.0",
+      "update_url": "https://raw.githubusercontent.com/yar3333/rusmirouter/master/updates.json",
       "data_collection_permissions": {
         "required": ["none"]
       }
