@@ -12,7 +12,7 @@ import zipfile
 SRC = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(SRC, "build")
 DIST = os.path.join(SRC, "dist")
-EXCLUDE_TOP_DIRS = {"META-INF", "build", "dist", ".git", ".github"}
+EXCLUDE_TOP_DIRS = {"META-INF", "build", "dist", ".git", ".github", "web-ext-artifacts"}
 EXCLUDE_FILES = {"_pack.py", "README.md", ".gitignore", "chinese.txt", "AGENTS.md", "updates.json"}
 
 mPath = os.path.join(SRC, "manifest.json")

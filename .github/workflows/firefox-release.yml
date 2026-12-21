@@ -1,10 +1,11 @@
 name: Firefox release
 
-# Собирает неподписанный .xpi скриптом _pack.py, публикует его как ассет
-# GitHub-релиза и обновляет updates.json в ветке master — по стабильному
-# URL https://raw.githubusercontent.com/<owner>/<repo>/master/updates.json
-# Firefox находит новые версии и обновляется сам (browser_specific_settings.gecko.update_url).
+# Подписывает расширение через AMO (web-ext sign --channel=listed) и публикует
+# новую версию на addons.mozilla.org; подписанный .xpi кладётся ассетом
+# GitHub-релиза (зеркало). Канонические автообновления идут через AMO (listed),
+# поэтому update_url в manifest не нужен.
 #
+# Секреты репозитория: AMO_JWT_ISSUER, AMO_JWT_SECRET.
 # Запуск: push тега вида v* или workflow_dispatch с именем существующего тега.
 
 on:
@@ -13,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing tag to build and publish, e.g. v1.1.1'
+        description: 'Existing tag to sign and publish, e.g. v1.2.1'
         required: true
 
 permissions:
@@ -28,72 +29,42 @@ jobs:
           ref: ${{ github.event.inputs.tag || github.ref }}
           fetch-depth: 1
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: '3.12'
+          node-version: 24
 
-      - name: Build the xpi
-        run: python _pack.py
-
-      - name: Read metadata
+      - name: Check tag matches manifest version
         id: meta
         run: |
-          VERSION=$(python -c "import json;print(json.load(open('manifest.json'))['version'])")
-          ID=$(python -c "import json;print(json.load(open('manifest.json'))['browser_specific_settings']['gecko']['id'])")
+          VERSION=$(node -p "require('./manifest.json').version")
           TAG='${{ github.event.inputs.tag || github.ref_name }}'
           if [ "v$VERSION" != "$TAG" ]; then
             echo "::error::Tag $TAG does not match the manifest version $VERSION"
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "id=$ID" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "asset=rusmirouter-$VERSION.xpi" >> "$GITHUB_OUTPUT"
 
-      - name: Commit updates.json to master
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin master
-          rm -f updates.json
-          git checkout -B release-master origin/master
-          python - <<'EOF'
-          import json, os
-          tag = os.environ["TAG"]
-          version = os.environ["VERSION"]
-          addon_id = os.environ["ADDON_ID"]
-          repo = os.environ["REPO"]
-          url = f"https://github.com/{repo}/releases/download/{tag}/rusmirouter-{version}.xpi"
-          manifest = {"addons": {addon_id: {"updates": [{
-              "version": version,
-              "update_link": url,
-              "update_info_url": f"https://github.com/{repo}/releases/tag/{tag}",
-          }]}}}
-          with open("updates.json", "w", encoding="utf-8") as f:
-              json.dump(manifest, f, ensure_ascii=False, indent=2)
-              f.write("\n")
-          EOF
-          git add updates.json
-          if ! git diff --cached --quiet; then
-            git commit -m "updates.json for ${TAG}"
-            git push origin HEAD:master
-          fi
+      - name: Sign and submit to AMO (listed)
+        id: sign
         env:
-          TAG: ${{ steps.meta.outputs.tag }}
-          VERSION: ${{ steps.meta.outputs.version }}
-          ADDON_ID: ${{ steps.meta.outputs.id }}
-          REPO: ${{ github.repository }}
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          npx --yes web-ext@8 sign --source-dir=. --channel=listed --ignore-files _pack.py README.md AGENTS.md updates.json chinese.txt build dist web-ext-artifacts --artifacts-dir=web-ext-artifacts
+          XPI=$(find web-ext-artifacts -maxdepth 1 -name '*.xpi' | head -n 1)
+          test -n "$XPI"
+          echo "asset=$(basename "$XPI")" >> "$GITHUB_OUTPUT"
 
-      - name: Publish the GitHub release
+      - name: Publish the GitHub release (signed mirror)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          ASSET="${{ steps.sign.outputs.asset }}"
           if gh release view "${{ steps.meta.outputs.tag }}" >/dev/null 2>&1; then
-            gh release upload "${{ steps.meta.outputs.tag }}" \
-              "dist/${{ steps.meta.outputs.asset }}" --clobber
+            gh release upload "${{ steps.meta.outputs.tag }}" "web-ext-artifacts/$ASSET" --clobber
           else
-            gh release create "${{ steps.meta.outputs.tag }}" \
-              "dist/${{ steps.meta.outputs.asset }}" \
+            gh release create "${{ steps.meta.outputs.tag }}" "web-ext-artifacts/$ASSET" \
               --title "rusmirouter ${{ steps.meta.outputs.version }}" \
-              --notes "Офлайн-перевод веб-панели роутеров Xiaomi/Redmi на русский. .xpi не подписан: установка через about:addons (Install Add-on From File…), в обычном Firefox нужна подпись AMO либо xpinstall.signatures.required=false."
+              --notes "Офлайн-перевод веб-панели роутеров Xiaomi/Redmi на русский. Каноническая версия и автообновления — на addons.mozilla.org (listed); этот .xpi — подписанное зеркало, устанавливается в обычном Firefox."
           fi

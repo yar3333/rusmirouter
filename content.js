@@ -51,6 +51,10 @@
     for (const node of nodes) translateNode(node);
   }
 
+  // Заголовок вкладки (<title>) лежит в <head>, а обход идёт по body —
+  // переводим его отдельно; последующие смены title ловит observer.
+  const titleEl = document.querySelector("title");
+  if (titleEl) translateRoot(titleEl);
   translateRoot(document.body || document.documentElement);
 
   const observer = new MutationObserver((mutations) => {
