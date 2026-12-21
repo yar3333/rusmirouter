@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "rusmirouter",
+    "description": "Название расширения в manifest"
+  },
+  "extDescription": {
+    "message": "Переводчик интерфейса роутеров Xiaomi/Redmi на русский. Работает офлайн, не меняет настройки роутера.",
+    "description": "Описание расширения в manifest"
+  }
+}

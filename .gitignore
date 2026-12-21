@@ -1,0 +1,4 @@
+build/
+dist/
+META-INF/
+_tmp*
